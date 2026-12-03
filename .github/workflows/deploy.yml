@@ -1,4 +1,4 @@
-name: Deploy admin to cPanel
+name: Deploy admin to droplet
 
 on:
   push:
@@ -33,7 +33,23 @@ jobs:
       - name: Write deploy marker
         run: printf '%s' "$GITHUB_RUN_ID" > dist/_deploy-marker.txt
 
-      - name: Deploy via cPanel API
+      - name: Setup SSH
         env:
-          CPANEL_API_TOKEN: ${{ secrets.CPANEL_API_TOKEN }}
-        run: bash scripts/cpanel-deploy.sh
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H 159.223.63.171 >> ~/.ssh/known_hosts
+
+      - name: Deploy dist to droplet
+        run: |
+          rsync -az --delete -e "ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes" \
+            dist/ root@159.223.63.171:/var/www/admin/
+
+      - name: Verify deploy marker
+        run: |
+          expected="$GITHUB_RUN_ID"
+          actual=$(curl -s --max-time 12 -H "Host: admin.dreamads.in" http://159.223.63.171/_deploy-marker.txt || true)
+          echo "expected=$expected actual=$actual"
+          [ "$actual" = "$expected" ] && echo "ADMIN DEPLOYED" || { echo "MARKER MISMATCH"; exit 1; }
