@@ -8,3 +8,4 @@ dist
 deploy.tgz
 pkg/
 
+config.bat
